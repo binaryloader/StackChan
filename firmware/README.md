@@ -1,4 +1,7 @@
 
+> ⚠️ Do not turn the head by hand while the motors are powered. The servos hold
+> their position against your hand, and forcing them can damage the hardware.
+
 ## Build
 
 ### Fetch Dependencies
