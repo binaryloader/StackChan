@@ -7,9 +7,11 @@
 #include "pitch_limit.h"
 #include "servo.h"
 #include <mooncake_log.h>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace stackchan::motion {
 
@@ -153,7 +155,9 @@ public:
     {
         int current_pos = _port.readPos(_config.id);
         if (!is_raw_pos_valid(current_pos)) {
-            int fallback_angle = uitk::clamp(Servo::getCurrentAngle(), getAngleLimit().x, getAngleLimit().y);
+            int fallback_angle = _config.enablePitchLimit && !limitPitchAngle(_angle_anim.directValue())
+                                     ? get_held_angle()
+                                     : uitk::clamp(Servo::getCurrentAngle(), getAngleLimit().x, getAngleLimit().y);
             mclog::tagWarn(_tag, "id: {} ignore invalid current pos: {}, fallback angle: {}", _config.id, current_pos,
                            fallback_angle);
             return fallback_angle;
@@ -237,10 +241,42 @@ protected:
 
         const auto limited_angle = limitPitchAngle(angle);
         if (!limited_angle) {
+            if (_is_command_pending) {
+                restart_motion(_angle_anim.end);
+            } else {
+                _is_motion_invalid = true;
+            }
             hold_position();
             return;
         }
         set_angle_impl(*limited_angle);
+    }
+
+    /**
+     * @brief The spring hands the position and the speed of the last movement on to the next one. When one of them
+     *        cannot be calculated, so can nothing after it: the movement starts afresh instead.
+     *
+     */
+    void update_angle_anim_target(int angle) override
+    {
+        if (!_config.enablePitchLimit) {
+            Servo::update_angle_anim_target(angle);
+            return;
+        }
+
+        const int target = uitk::clamp(angle, getAngleLimit().x, getAngleLimit().y);
+
+        // Without the angle sync the spring ignores a target it already has, and the new spring options with it. When
+        // its movement turns out to be impossible to calculate, this command is still to be carried out.
+        _is_command_pending = !_auto_angle_sync_enabled && _angle_anim.end == target;
+
+        if (!_is_motion_invalid) {
+            Servo::update_angle_anim_target(angle);
+        }
+        if (_is_motion_invalid || !std::isfinite(_angle_anim.springOptions().velocity)) {
+            restart_motion(target);
+        }
+        _snap_to_target_on_rest = true;
     }
 
     uint32_t get_millis() override
@@ -257,6 +293,8 @@ private:
     int _zero_pos      = 0;
     Mode _current_mode = Mode::Position;
     std::optional<int> _last_written_raw_pos;
+    bool _is_motion_invalid  = false;
+    bool _is_command_pending = false;
 
     static constexpr uint32_t kStallFeedbackIntervalMs = 50;
     static constexpr int kStallMinTargetDeltaRaw       = 8;
@@ -418,6 +456,36 @@ private:
         if (_last_written_raw_pos) {
             update_stall_protection(*_last_written_raw_pos);
         }
+    }
+
+    /**
+     * @brief Move to the target from a rest, with the current spring options and nothing else of the last movement
+     *
+     */
+    void restart_motion(int target)
+    {
+        _is_motion_invalid  = false;
+        _is_command_pending = false;
+
+        auto spring_options     = _angle_anim.springOptions();
+        spring_options.velocity = 0.0f;
+
+        // One step at the start position gives the new spring its speed of zero
+        uitk::AnimateValue angle_anim(_auto_angle_sync_enabled ? getCurrentAngle() : get_held_angle());
+        angle_anim.updateWithDelta(0.0f);
+        angle_anim.springOptions() = spring_options;
+        angle_anim                 = target;
+        _angle_anim                = std::move(angle_anim);
+    }
+
+    /**
+     * @brief Angle of the last written position
+     *
+     */
+    int get_held_angle() const
+    {
+        const int angle = _last_written_raw_pos ? raw_pos_to_angle(*_last_written_raw_pos) : getAngleLimit().x;
+        return uitk::clamp(angle, getAngleLimit().x, getAngleLimit().y);
     }
 
     void check_mode(Mode targetMode)

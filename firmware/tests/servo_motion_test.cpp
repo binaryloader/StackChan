@@ -78,6 +78,9 @@ private:
     FakeScsServoPort& _fake;
 };
 
+// More than the default spring moves in its first ticks from a rest
+constexpr int kMaxStepRaw = 8;
+
 int pitchRaw(int angle)
 {
     return kPitchZeroRaw + angle * 16 / 5 / 10;
@@ -334,6 +337,68 @@ void testPitchInvalidInputStall()
     }
 }
 
+/**
+ * @brief Break the spring from 45 degrees on, command a target with the default spring and check that it gets there
+ *
+ */
+void expectPitchRecovery(float stiffness, float damping, int ticks, int target, bool sync, bool readFails)
+{
+    const std::string label = "stiffness " + std::to_string(stiffness) + ", " + std::to_string(ticks) + " ticks, to " +
+                              std::to_string(target) + (sync ? ", sync" : ", no sync") +
+                              (readFails ? ", no position feedback" : "");
+
+    FakeScsServoPort port(kPitchRaw45);
+    TestServo pitch(makePitchServoConfig(), port);
+    pitch.setAutoAngleSyncEnabled(sync);
+    pitch.moveWithSpringParams(600, stiffness, damping);
+    pitch.run(ticks);
+    const int heldRaw = port.writes.back();
+    port.readFails    = readFails;
+
+    port.writes.clear();
+    pitch.move(target);
+    pitch.run();
+    expectTrue(!port.writes.empty(), label + ": does not move");
+    expectTrue(std::abs(port.writes.front() - heldRaw) <= kMaxStepRaw,
+               label + ": jumps from " + std::to_string(heldRaw) + " to " + std::to_string(port.writes.front()));
+    expectEqual(port.writes.back(), pitchRaw(target), label);
+    expectWithinPitchLimit(port.writes, label);
+}
+
+void testPitchInvalidInputRecovery()
+{
+    for (bool sync : {true, false}) {
+        for (int target : {600, 300}) {
+            for (int ticks : {0, 1, 10, 5000}) {
+                expectPitchRecovery(0.0f, 26.0f, ticks, target, sync, false);
+                expectPitchRecovery(0.0f, 26.0f, ticks, target, sync, true);
+            }
+            // Damping below zero swings the angle beyond the int32 range after two seconds, still as a finite number
+            expectPitchRecovery(170.0f, -20.0f, 150, target, sync, false);
+            // An overdamped spring overflows after a second and a half. Its speed does so before its position:
+            // the new command arrives at every tick around that moment.
+            for (int ticks = 60; ticks < 100; ticks++) {
+                expectPitchRecovery(1.0f, 100.0f, ticks, target, sync, false);
+            }
+        }
+
+        // A stall during the hold blocks the way up and nothing else
+        FakeScsServoPort port(kPitchRaw45);
+        TestServo pitch(makePitchServoConfig(), port);
+        pitch.setAutoAngleSyncEnabled(sync);
+        port.blockedAbove = kPitchRaw40;
+        pitch.moveWithSpringParams(600, 0.0f, 26.0f);
+        pitch.run(20);
+        expectEqual(port.writes.back(), kPitchRaw40, "stall during the hold");
+        pitch.move(300);
+        pitch.run();
+        expectEqual(port.writes.back(), pitchRaw(300), "down after a stall during the hold");
+        pitch.move(600);
+        pitch.run();
+        expectEqual(port.writes.back(), kPitchRaw40, "up after a stall during the hold");
+    }
+}
+
 void testPitchAfterStall()
 {
     struct Case {
@@ -386,6 +451,7 @@ int main(int argc, char** argv)
         {"servo_pitch_limit_overshoot", testPitchLimitOvershoot},
         {"servo_pitch_limit_invalid_input", testPitchInvalidInput},
         {"servo_pitch_limit_invalid_input_stall", testPitchInvalidInputStall},
+        {"servo_pitch_limit_invalid_input_recovery", testPitchInvalidInputRecovery},
         {"servo_pitch_limit_after_stall", testPitchAfterStall},
     };
 

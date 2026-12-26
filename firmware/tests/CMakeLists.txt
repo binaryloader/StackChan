@@ -53,6 +53,7 @@ foreach(TEST_NAME
     servo_pitch_limit_overshoot
     servo_pitch_limit_invalid_input
     servo_pitch_limit_invalid_input_stall
+    servo_pitch_limit_invalid_input_recovery
     servo_pitch_limit_after_stall
 )
     add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:servo_motion_test> ${TEST_NAME})

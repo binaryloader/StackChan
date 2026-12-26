@@ -194,7 +194,7 @@ protected:
     bool _auto_angle_sync_enabled     = true;
 
     void apply_default_spring_options();
-    void update_angle_anim_target(int angle);
+    virtual void update_angle_anim_target(int angle);
     void stop_motion_at_angle(int angle);
     uitk::SpringOptions_t map_speed_to_spring_options(int speed);
 };
