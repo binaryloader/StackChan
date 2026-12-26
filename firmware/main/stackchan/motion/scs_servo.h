@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 #pragma once
+#include "pitch_limit.h"
 #include "servo.h"
 #include <mooncake_log.h>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace stackchan::motion {
@@ -20,6 +22,7 @@ struct ServoConfig_t {
     std::string settingZeroPositionKey;
     bool enablePwmMode = false;
     bool enableStallProtection = false;
+    bool enablePitchLimit = false;
 };
 
 /**
@@ -78,11 +81,12 @@ inline ServoConfig_t makePitchServoConfig()
     ServoConfig_t pitch_servo_config;
     pitch_servo_config.id                     = 2;
     pitch_servo_config.defaultZeroPos         = 620;
-    pitch_servo_config.angleLimit             = uitk::Vector2i(30, 870);
+    pitch_servo_config.angleLimit             = uitk::Vector2i(kPitchMinAngle, kPitchMaxAngle);
     pitch_servo_config.rawPosLimit            = uitk::Vector2i(0, 1000);
     pitch_servo_config.settingNs              = "servo";
     pitch_servo_config.settingZeroPositionKey = "zero_pos_2";
     pitch_servo_config.enableStallProtection  = true;
+    pitch_servo_config.enablePitchLimit       = true;
     return pitch_servo_config;
 }
 
@@ -142,7 +146,7 @@ public:
         }
 
         check_mode(Mode::Position);
-        _port.writePos(_config.id, mapped_angle);
+        write_raw_pos(mapped_angle);
     }
 
     int getCurrentAngle() override
@@ -224,6 +228,21 @@ public:
     }
 
 protected:
+    void apply_angle(float angle) override
+    {
+        if (!_config.enablePitchLimit) {
+            Servo::apply_angle(angle);
+            return;
+        }
+
+        const auto limited_angle = limitPitchAngle(angle);
+        if (!limited_angle) {
+            hold_position();
+            return;
+        }
+        set_angle_impl(*limited_angle);
+    }
+
     uint32_t get_millis() override
     {
         return _port.millis();
@@ -237,6 +256,7 @@ private:
     uitk::Vector2i _runtime_raw_pos_limit;
     int _zero_pos      = 0;
     Mode _current_mode = Mode::Position;
+    std::optional<int> _last_written_raw_pos;
 
     static constexpr uint32_t kStallFeedbackIntervalMs = 50;
     static constexpr int kStallMinTargetDeltaRaw       = 8;
@@ -375,11 +395,29 @@ private:
         reset_stall_detection();
 
         check_mode(Mode::Position);
-        _port.writePos(_config.id, raw_pos);
+        write_raw_pos(raw_pos);
 
         mclog::tagWarn(_tag,
                        "id: {} stall detected, raw: {}, angle: {}, dir: {}, current: {}, load: {}, limit: [{}, {}]",
                        _config.id, raw_pos, angle, direction, current_abs, load_abs, angle_limit.x, angle_limit.y);
+    }
+
+    void write_raw_pos(int raw_pos)
+    {
+        _port.writePos(_config.id, raw_pos);
+        _last_written_raw_pos = raw_pos;
+    }
+
+    /**
+     * @brief Stay at the last written position without writing it again. The servo keeps pushing towards it, so
+     *        the stall protection goes on.
+     *
+     */
+    void hold_position()
+    {
+        if (_last_written_raw_pos) {
+            update_stall_protection(*_last_written_raw_pos);
+        }
     }
 
     void check_mode(Mode targetMode)

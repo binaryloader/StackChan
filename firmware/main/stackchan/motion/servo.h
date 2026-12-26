@@ -162,6 +162,16 @@ protected:
     virtual void set_angle_impl(int angle) = 0;
 
     /**
+     * @brief Send an angle of the animation to the servo, one on the way or the last one
+     *
+     * @param angle As the animation calculates it, it can be NaN or infinite
+     */
+    virtual void apply_angle(float angle)
+    {
+        set_angle_impl(static_cast<int>(angle));
+    }
+
+    /**
      * @brief Milliseconds since boot
      *
      * @return uint32_t

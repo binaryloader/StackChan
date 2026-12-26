@@ -35,6 +35,7 @@ file(GLOB_RECURSE SERVO_TEST_COMPONENT_SOURCES
 )
 add_executable(servo_motion_test
     servo_motion_test.cpp
+    ../main/stackchan/motion/pitch_limit.cpp
     ../main/stackchan/motion/servo.cpp
     ${SERVO_TEST_COMPONENT_SOURCES}
 )
@@ -47,6 +48,11 @@ target_compile_features(servo_motion_test PRIVATE cxx_std_17)
 
 foreach(TEST_NAME
     servo_yaw_motion_unchanged
+    servo_pitch_limit_low
+    servo_pitch_limit_high
+    servo_pitch_limit_overshoot
+    servo_pitch_limit_invalid_input
+    servo_pitch_limit_invalid_input_stall
     servo_pitch_limit_after_stall
 )
     add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:servo_motion_test> ${TEST_NAME})

@@ -46,13 +46,13 @@ void Servo::update()
     // Apply animation
     if (!_angle_anim.done()) {
         _angle_anim.updateWithDelta(0.02f);  // Fixed delta time for consistency
-        set_angle_impl(static_cast<int>(_angle_anim.directValue()));
+        apply_angle(_angle_anim.directValue());
     }
 
     // Snap to target angle when animation ends
     else if (_snap_to_target_on_rest) {
         _snap_to_target_on_rest = false;
-        set_angle_impl(_angle_anim.end);
+        apply_angle(_angle_anim.end);
     }
 
     // Auto release torque on rest
