@@ -160,6 +160,14 @@ protected:
      * @param angle
      */
     virtual void set_angle_impl(int angle) = 0;
+
+    /**
+     * @brief Milliseconds since boot
+     *
+     * @return uint32_t
+     */
+    virtual uint32_t get_millis() = 0;
+
     virtual bool is_moving_impl()
     {
         return false;

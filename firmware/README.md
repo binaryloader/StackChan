@@ -92,7 +92,8 @@ include per-reply counters, interruption and reconnect results for this trial.
 
 ### Host-side tests
 
-The motion coordinate helpers can be tested without ESP-IDF hardware:
+The motion coordinate helpers and the servo control can be tested without
+ESP-IDF hardware. [Fetch the dependencies](#fetch-dependencies) first:
 
 ```bash
 cmake -S tests -B build-host-tests
