@@ -44,10 +44,10 @@ void Hal::xiaozhi_mcp_init()
                        "Adjust head position. GUIDELINES: "
                        "1. For natural interaction, stay within +/- 45 degrees. "
                        "2. Only use values > 70 if the user explicitly asks to look far away/behind. "
-                       "3. Max ranges: Yaw(-128 to 128, -128 as your left), Pitch(0 to 90, 90 as your up). "
+                       "3. Max ranges: Yaw(-128 to 128, -128 as your left), Pitch(5 to 85, 85 as your up). "
                        "Speed(100-1000, 150 is natural).",
                        PropertyList({Property("yaw", kPropertyTypeInteger, -9999, -9999, 128),
-                                     Property("pitch", kPropertyTypeInteger, -9999, -9999, 90),
+                                     Property("pitch", kPropertyTypeInteger, -9999, -9999, 85),
                                      Property("speed", kPropertyTypeInteger, 150, 100, 1000)}),
                        [this](const PropertyList& properties) -> ReturnValue {
                            int speed = properties["speed"].value<int>();
