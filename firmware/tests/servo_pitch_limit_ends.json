@@ -1,0 +1,20 @@
+{
+  "schema": "naro-firmware/scenario@1",
+  "about": "pitch 서보만 5°와 85° 사이를 속도 500으로 3초 간격으로 20번 움직인다(양 끝에 10번씩). yaw 서보에는 명령을 보내지 않는다. 시작하기 전: 기기를 평평한 곳에 두고 머리가 위아래로 움직일 자리를 비운다. 사람이 할 일: 기기가 다시 시작하면 1분 안에 DANCE 화면을 연다. 첫 설정 화면이 나오면 Skip을 누른다. 빠르면 다시 시작하고 20초쯤 뒤부터, 그보다 늦게 열었으면 DANCE 화면을 열자마자 머리가 움직인다. 끝날 때까지 DANCE 화면을 닫지 않고 머리를 손으로 돌리지 않는다. 설정 화면의 영점 버튼은 누르지 않는다. 사람이 볼 것: (1) 머리가 20번 모두 양 끝까지 가는지. 5°에서는 얼굴이 거의 정면을, 85°에서는 거의 위를 본다. (2) 갈리는 소리나 멈춘 뒤에도 이어지는 떨림음이 없는지. (3) 20번을 마친 직후 서보 쪽 겉면에 손을 대고 있을 수 있는지. pitch 영점이 629로 저장된 기기에 맞춘 시나리오이다. 영점이 다르면 명령을 보내지 않고 실패한다.",
+  "seconds": 240,
+  "ready": "id: 2 get zero pos: 629 from settings",
+  "settle": 20,
+  "expect": ["id: 2 get zero pos: 629 from settings"],
+  "reject": ["id: 2 stall detected"],
+  "show": ["id: 2 "],
+  "run": [
+    "naro", "firmware", "ble", "write",
+    "--service", "e2e5e5e0-1234-5678-1234-56789abcdef0",
+    "--characteristic", "e2e5e5e1-1234-5678-1234-56789abcdef0",
+    "--text", "{\"pitchServo\":{\"angle\":50,\"speed\":500}}",
+    "--text", "{\"pitchServo\":{\"angle\":850,\"speed\":500}}",
+    "--repeat", "10",
+    "--interval", "3",
+    "--timeout", "60"
+  ]
+}
